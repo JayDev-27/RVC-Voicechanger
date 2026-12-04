@@ -1,0 +1,108 @@
+{
+  "name": "rvc-voicechanger",
+  "version": "1.1.1",
+  "description": "RVC Voicechanger - Real-time RVC voice conversion desktop app",
+  "main": "electron/main.js",
+  "scripts": {
+    "dev": "electron .",
+    "prestart": "pnpm --prefix ui build",
+    "start": "electron .",
+    "build:ui": "pnpm --prefix ui build",
+    "build:mac": "pnpm --prefix ui build && electron-builder --mac",
+    "build:win": "pnpm --prefix ui build && electron-builder --win",
+    "package": "electron-builder --dir"
+  },
+  "build": {
+    "appId": "com.rvcvoicechanger.app",
+    "productName": "RVC Voicechanger",
+    "artifactName": "RVC-Voicechanger-${version}-${os}-${arch}.${ext}",
+    "asar": false,
+    "afterPack": "scripts/after-pack.js",
+    "directories": {
+      "output": "dist",
+      "buildResources": "assets"
+    },
+    "files": [
+      "electron/**/*",
+      "app/**/*",
+      "!app/**/__pycache__/**",
+      "assets/icon.png",
+      "assets/icon.icns",
+      "models/images/**/*",
+      "models/**/.gitkeep",
+      "requirements.txt",
+      "main.py",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "build/python",
+        "to": "python",
+        "filter": [
+          "**/*"
+        ]
+      }
+    ],
+    "mac": {
+      "target": [
+        {
+          "target": "dmg"
+        }
+      ],
+      "category": "public.app-category.music",
+      "icon": "assets/icon.icns",
+      "identity": null,
+      "hardenedRuntime": false,
+      "extendInfo": {
+        "NSMicrophoneUsageDescription": "RVC Voicechanger needs microphone access to convert your voice in real time."
+      }
+    },
+    "dmg": {
+      "title": "RVC Voicechanger ${version}"
+    },
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "assets/icon-win.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "RVC Voicechanger",
+      "deleteAppDataOnUninstall": false
+    }
+  },
+  "keywords": [
+    "voice-changer",
+    "rvc",
+    "electron",
+    "ai",
+    "audio"
+  ],
+  "author": {
+    "name": "JayDev-27",
+    "url": "https://github.com/JayDev-27"
+  },
+  "license": "MIT",
+  "devDependencies": {
+    "electron": "33.4.11",
+    "electron-builder": "25.1.8"
+  },
+  "dependencies": {
+    "electron-store": "^8.2.0"
+  },
+  "homepage": "https://github.com/JayDev-27/RVC-Voicechanger",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/JayDev-27/RVC-Voicechanger.git"
+  }
+}

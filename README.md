@@ -35,6 +35,9 @@ Free, open source, and private: your voice never leaves your computer.
 
 </div>
 
+> [!WARNING]
+> **Source restoration in progress.** The original repository was lost when its GitHub account was suspended. The website, docs, packaging and part of the backend are restored; the audio engine, RVC pipeline and UI source are being rebuilt. See [RESTORATION.md](RESTORATION.md).
+
 ---
 
 ## ⬇️ Download
@@ -43,9 +46,9 @@ Free, open source, and private: your voice never leaves your computer.
 
 | Platform | Installer | Requires |
 |:--|:--|:--|
-| **macOS · Apple Silicon** | [`RVC-Voicechanger-1.1.0-mac-arm64.dmg`](https://github.com/JayDev-27/RVC-Voicechanger/releases/download/v1.1.0/RVC-Voicechanger-1.1.0-mac-arm64.dmg) | macOS 14 Sonoma+ |
-| **macOS · Intel** | [`RVC-Voicechanger-1.1.0-mac-x64.dmg`](https://github.com/JayDev-27/RVC-Voicechanger/releases/download/v1.1.0/RVC-Voicechanger-1.1.0-mac-x64.dmg) | macOS 13 Ventura+ |
-| **Windows 10 / 11** | [`RVC-Voicechanger-1.1.0-win-x64.exe`](https://github.com/JayDev-27/RVC-Voicechanger/releases/download/v1.1.0/RVC-Voicechanger-1.1.0-win-x64.exe) | 64-bit |
+| **macOS · Apple Silicon** | [`RVC-Voicechanger-1.1.1-mac-arm64.dmg`](https://github.com/JayDev-27/RVC-Voicechanger/releases/download/v1.1.1/RVC-Voicechanger-1.1.1-mac-arm64.dmg) | macOS 14 Sonoma+ |
+| **macOS · Intel** | [`RVC-Voicechanger-1.1.1-mac-x64.dmg`](https://github.com/JayDev-27/RVC-Voicechanger/releases/download/v1.1.1/RVC-Voicechanger-1.1.1-mac-x64.dmg) | macOS 13 Ventura+ |
+| **Windows 10 / 11** | [`RVC-Voicechanger-1.1.1-win-x64.exe`](https://github.com/JayDev-27/RVC-Voicechanger/releases/download/v1.1.1/RVC-Voicechanger-1.1.1-win-x64.exe) | 64-bit |
 
 </div>
 
@@ -288,7 +291,7 @@ Issues and pull requests are welcome. Please [open an issue](https://github.com/
 
 ## 👥 Credits
 
-- **Jatin Pandey** ([@satiricalguru](https://github.com/JayDev-27)): project lead, core developer and UI designer.
+- **Jatin Pandey** ([@JayDev-27](https://github.com/JayDev-27)): project lead, core developer and UI designer.
 - Built on the open-source work of [IAHispano/Applio](https://github.com/IAHispano/Applio), which provided the foundation for the RVC inference code.
 
 <a href="https://github.com/IAHispano/Applio/graphs/contributors">

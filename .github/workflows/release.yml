@@ -3,12 +3,18 @@ name: Release
 # Builds the desktop app for macOS (Apple Silicon + Intel) and Windows, then
 # publishes the installers to a GitHub Release.
 #   • Push a tag like v1.2.0  → builds and publishes the release
-#   • Run manually            → builds and uploads workflow artifacts only
+#   • Run manually            → builds and uploads workflow artifacts; give
+#                               release_tag to (re)publish into that release
 
 on:
   push:
     tags: ['v*']
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Existing or new release tag to publish into (e.g. v1.1.0). Leave empty to only build.'
+        required: false
+        default: ''
 
 permissions:
   contents: write
@@ -25,7 +31,7 @@ jobs:
       matrix:
         include:
           - name: macOS arm64
-            os: macos-14
+            os: macos-15
             eb_args: --mac --arm64
           - name: macOS x64
             os: macos-15-intel
@@ -89,7 +95,7 @@ jobs:
     name: Publish GitHub Release
     needs: build
     # Publish whatever platforms built successfully (fail-fast is off).
-    if: ${{ !cancelled() && startsWith(github.ref, 'refs/tags/v') }}
+    if: ${{ !cancelled() && (startsWith(github.ref, 'refs/tags/v') || github.event.inputs.release_tag != '') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -106,17 +112,23 @@ jobs:
           sha256sum *.dmg *.exe > SHA256SUMS.txt
           cat SHA256SUMS.txt
 
-      - name: Create release
+      - name: Create or update release
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.inputs.release_tag || github.ref_name }}
         run: |
-          NOTES_FILE=$(mktemp)
-          if [ -f "docs/release-notes/${GITHUB_REF_NAME}.md" ]; then
-            cp "docs/release-notes/${GITHUB_REF_NAME}.md" "$NOTES_FILE"
+          FILES=$(ls dist/*.dmg dist/*.exe 2>/dev/null)
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" $FILES dist/SHA256SUMS.txt --clobber
           else
-            echo "RVC Voicechanger ${GITHUB_REF_NAME}" > "$NOTES_FILE"
+            NOTES_FILE=$(mktemp)
+            if [ -f "docs/release-notes/${TAG}.md" ]; then
+              cp "docs/release-notes/${TAG}.md" "$NOTES_FILE"
+            else
+              echo "RVC Voicechanger ${TAG}" > "$NOTES_FILE"
+            fi
+            gh release create "$TAG" $FILES dist/SHA256SUMS.txt \
+              --title "RVC Voicechanger ${TAG}" \
+              --notes-file "$NOTES_FILE" \
+              --latest
           fi
-          gh release create "$GITHUB_REF_NAME" dist/*.dmg dist/*.exe dist/SHA256SUMS.txt \
-            --title "RVC Voicechanger ${GITHUB_REF_NAME}" \
-            --notes-file "$NOTES_FILE" \
-            --latest

@@ -292,6 +292,11 @@ class RVCPipeline:
             if isinstance(cpt.get("sr"), str):
                 tgt_sr = int(str(cpt["sr"]).lower().replace("k", "000"))
             version = str(cpt.get("version", "v1"))
+            # Trust the weights over the label: community uploads mislabel
+            # versions. v1 encoders take 256-dim features, v2 take 768.
+            emb = weight.get("enc_p.emb_phone.weight")
+            if emb is not None:
+                version = "v2" if emb.shape[1] == 768 else "v1"
             use_f0 = bool(cpt.get("f0", 1))
             vocoder = cpt.get("vocoder", "HiFi-GAN")
 
@@ -311,7 +316,7 @@ class RVCPipeline:
             except Exception:
                 pass
 
-            index, big_npy = self._load_faiss(index_path)
+            index, big_npy = self._load_faiss(index_path, 768 if version == "v2" else 256)
 
             with self._lock:
                 self.net_g = net_g
@@ -330,13 +335,16 @@ class RVCPipeline:
             self.unload_model()
             return False
 
-    def _load_faiss(self, index_path: Optional[str]):
+    def _load_faiss(self, index_path: Optional[str], expected_dim: int):
         if not index_path or not Path(index_path).is_file():
             return None, None
         try:
             import faiss
             faiss.omp_set_num_threads(1)
             index = faiss.read_index(str(index_path))
+            if index.d != expected_dim:
+                logger.warning("Ignoring index %s: %d-dim, model expects %d", Path(index_path).name, index.d, expected_dim)
+                return None, None
             big_npy = index.reconstruct_n(0, index.ntotal)
             return index, big_npy
         except Exception as exc:

@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import { AudioLines, Cpu, Layers, Mic, Plus, Settings2, SlidersHorizontal, Star, User, Volume2, Zap } from "lucide-react"
+import { AudioLines, Cpu, Download, Layers, Mic, Plus, Settings2, SlidersHorizontal, Star, User, Volume2, Zap } from "lucide-react"
 import type { Collection, EngineStatus, View } from "@/lib/voice-changer/types"
 import type { TKey } from "@/lib/voice-changer/translations"
 import { cn } from "./controls"
@@ -37,7 +37,7 @@ function NavItem({
 }
 
 function AppVersion() {
-  const [version, setVersion] = useState("1.2.0")
+  const [version, setVersion] = useState("1.3.0")
   useEffect(() => {
     const v = typeof window !== "undefined" ? window.electronAPI?.version : undefined
     if (v && v !== "0.0.0") setVersion(v)
@@ -77,6 +77,7 @@ export function Sidebar({
       <div className="flex flex-col gap-1">
         <span className="eyebrow px-2.5 pb-1">{t("mode")}</span>
         <NavItem active={view === "voicebox"} icon={Mic} label={t("voicebox")} onClick={() => setView("voicebox")} badge={view === "voicebox" ? "ON" : undefined} />
+        <NavItem active={view === "library"} icon={Download} label={t("voiceLibrary")} onClick={() => setView("library")} badge={view === "library" ? "ON" : undefined} />
         <NavItem active={view === "voicelab"} icon={SlidersHorizontal} label={t("voicelab")} onClick={() => setView("voicelab")} badge={view === "voicelab" ? "ON" : undefined} />
         <NavItem icon={Plus} label={t("importModel")} onClick={onImport} />
         <NavItem active={view === "soundboard"} icon={Volume2} label={t("soundboard")} onClick={() => setView("soundboard")} badge={view === "soundboard" ? "ON" : undefined} />

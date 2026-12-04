@@ -5,7 +5,7 @@
  * the backend. During `next dev` it falls back to the port Electron reports,
  * then to 8000.
  */
-import type { Config, Devices, SoundboardSound, Voice } from "./types"
+import type { Config, Devices, LibraryEntry, SoundboardSound, Voice } from "./types"
 
 let backendPort: number | null = null
 
@@ -59,6 +59,15 @@ export const api = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ pth_path: pthPath, index_path: indexPath, model_name: name }),
     }),
+  library: () => request<LibraryEntry[]>("/api/library"),
+  installVoice: (id: string) => request<{ ok: boolean; started: boolean }>(`/api/library/${encodeURIComponent(id)}/install`, { method: "POST" }),
+  removeVoice: (id: string) => request<{ ok: boolean }>(`/api/library/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  uploadVoiceImage: (voiceId: string, file: File) => {
+    const form = new FormData()
+    form.append("file", file)
+    return request<{ ok: boolean; image?: string; error?: string }>(`/api/voice/${encodeURIComponent(voiceId)}/image`, { method: "POST", body: form })
+  },
+  resetVoiceImage: (voiceId: string) => request<{ ok: boolean }>(`/api/voice/${encodeURIComponent(voiceId)}/image`, { method: "DELETE" }),
   downloadRmvpe: () => request<{ ok: boolean }>("/api/download-rmvpe", { method: "POST" }),
   soundboard: () => request<SoundboardSound[]>("/api/soundboard"),
   uploadSound: (file: File, name: string) => {

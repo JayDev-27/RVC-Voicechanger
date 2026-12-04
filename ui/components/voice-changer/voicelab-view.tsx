@@ -1,6 +1,7 @@
 "use client"
 
-import { Cpu, Sparkles, Wand2 } from "lucide-react"
+import { useRef } from "react"
+import { Cpu, ImageUp, RotateCcw, Sparkles, Wand2 } from "lucide-react"
 import type { EngineStatus, Voice } from "@/lib/voice-changer/types"
 import type { TKey } from "@/lib/voice-changer/translations"
 import { Button, Card, Eyebrow, Stat, VoiceAvatar, cn } from "./controls"
@@ -22,13 +23,18 @@ export function VoiceLabView({
   t,
   setMode,
   autoTune,
+  onImage,
+  onResetImage,
 }: {
   voice: Voice | null
   status: EngineStatus | null
   t: (k: TKey) => string
   setMode: (m: "dsp" | "ai") => void
   autoTune: () => void
+  onImage: (file: File) => void
+  onResetImage: () => void
 }) {
+  const fileInput = useRef<HTMLInputElement>(null)
   const hasModel = !!voice?.path
   const mode = status?.rvc_mode ?? "dsp"
   // Checkpoints store the rate either as a number (48000) or a string ("48k")
@@ -48,9 +54,34 @@ export function VoiceLabView({
           <Eyebrow>{t("activeVoice")}</Eyebrow>
           <div className="flex items-center gap-4">
             <VoiceAvatar voice={voice} size={72} />
-            <div className="min-w-0">
+            <div className="min-w-0 flex-1">
               <div className="truncate text-[20px] font-semibold">{voice?.name ?? "Original"}</div>
               <div className="text-[13px] text-muted">{voice?.description}</div>
+              {voice && voice.id !== "original" ? (
+                <div className="mt-2 flex flex-wrap gap-2">
+                  <Button onClick={() => fileInput.current?.click()}>
+                    <ImageUp className="h-3.5 w-3.5" />
+                    {t("changeImage")}
+                  </Button>
+                  {voice.image_custom ? (
+                    <Button onClick={onResetImage}>
+                      <RotateCcw className="h-3.5 w-3.5" />
+                      {t("resetImage")}
+                    </Button>
+                  ) : null}
+                  <input
+                    ref={fileInput}
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp,image/gif"
+                    className="hidden"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0]
+                      if (f) onImage(f)
+                      e.target.value = ""
+                    }}
+                  />
+                </div>
+              ) : null}
             </div>
           </div>
           <div className="grid grid-cols-2 gap-2">

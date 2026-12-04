@@ -17,6 +17,7 @@ export type Voice = {
   image: string | null
   is_favorite?: boolean
   active?: boolean
+  image_custom?: boolean
 }
 
 export type AudioDevice = {
@@ -102,7 +103,29 @@ export type SoundboardSound = {
   url: string
 }
 
-export type View = "voicebox" | "voicelab" | "soundboard" | "settings"
+export type View = "voicebox" | "library" | "voicelab" | "soundboard" | "settings"
+
+export type LibraryJob = {
+  state: "queued" | "downloading" | "installing" | "installed" | "error"
+  progress?: number
+  error?: string | null
+}
+
+export type LibraryEntry = {
+  id: string
+  voice_id: string
+  name: string
+  category: string
+  series: string
+  description: string
+  size_mb: number
+  starter: boolean
+  source: string
+  page: string
+  installed: boolean
+  image: string | null
+  job: LibraryJob | null
+}
 export type Lang = "en" | "ja" | "zh"
 
 export type Collection =

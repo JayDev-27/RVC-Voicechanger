@@ -14,6 +14,11 @@ from typing import Dict, List, Optional, Tuple
 
 import torch
 
+try:
+    from . import image_fetcher
+except ImportError:  # imported as a top-level module
+    import image_fetcher
+
 logger = logging.getLogger("models_manager")
 
 APPLIO_META = {
@@ -84,7 +89,8 @@ def _safe_model_name(raw: str) -> str:
 
 
 class ModelsManager:
-    def __init__(self, models_dir: str = "models"):
+    def __init__(self, models_dir: str = "models", on_change=None):
+        self.on_change = on_change
         self.models_dir = Path(models_dir)
         self.default_dir = self.models_dir / "default"
         self.custom_dir = self.models_dir / "custom"
@@ -167,109 +173,67 @@ class ModelsManager:
             raise ValueError(f"Invalid PyTorch checkpoint: {exc}") from exc
         return metadata
 
-    def _get_ddg_image_urls(self, query: str) -> List[str]:
-        try:
-            ddg_url = f"https://duckduckgo.com/?q={urllib.parse.quote(query)}"
-            req = urllib.request.Request(ddg_url, headers={
-                'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
-            })
-            with urllib.request.urlopen(req, timeout=5) as response:
-                content = response.read().decode('utf-8')
-                vqd_match = re.search(r'vqd=[\'"]?([^\'&"]+)[\'"]?', content)
-                if not vqd_match:
-                    vqd_match = re.search(r'vqd\s*[:=]\s*[\'"]?([^\'&"]+)[\'"]?', content)
-                if vqd_match:
-                    vqd = vqd_match.group(1)
-                    image_search_url = f"https://duckduckgo.com/i.js?q={urllib.parse.quote(query)}&o=json&vqd={vqd}"
-                    req_img = urllib.request.Request(image_search_url, headers={
-                        'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-                        'Referer': 'https://duckduckgo.com/'
-                    })
-                    with urllib.request.urlopen(req_img, timeout=5) as img_resp:
-                        img_data = json.loads(img_resp.read().decode('utf-8'))
-                        results = img_data.get("results", [])
-                        return [r.get("image") for r in results if r.get("image")]
-        except Exception as e:
-            logger.warning("DuckDuckGo image search error for query '%s': %s", query, e)
-        return []
+    # ── images ────────────────────────────────────────────────────────────────
+    def _image_path(self, voice_id: str) -> Path:
+        return self.image_dir / f"{voice_id}.jpg"
 
-    def _get_wikipedia_image_url(self, query: str) -> Optional[str]:
-        try:
-            search_url = f"https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch={urllib.parse.quote(query)}&utf8=&format=json"
-            req = urllib.request.Request(search_url, headers={'User-Agent': 'Mozilla/5.0'})
-            with urllib.request.urlopen(req, timeout=5) as response:
-                data = json.loads(response.read().decode('utf-8'))
-                search_results = data.get("query", {}).get("search", [])
-                if not search_results:
-                    return None
-                title = search_results[0]["title"]
+    def _custom_marker(self, voice_id: str) -> Path:
+        return self.image_dir / f"{voice_id}.custom"
 
-            image_url = f"https://en.wikipedia.org/w/api.php?action=query&titles={urllib.parse.quote(title)}&prop=pageimages&format=json&pithumbsize=250"
-            req = urllib.request.Request(image_url, headers={'User-Agent': 'Mozilla/5.0'})
-            with urllib.request.urlopen(req, timeout=5) as response:
-                data = json.loads(response.read().decode('utf-8'))
-                pages = data.get("query", {}).get("pages", {})
-                for page_id, page_data in pages.items():
-                    thumbnail = page_data.get("thumbnail", {}).get("source")
-                    if thumbnail:
-                        return thumbnail
-        except Exception:
-            pass
-        return None
+    def _image_url(self, voice_id: str) -> Optional[str]:
+        path = self._image_path(voice_id)
+        if not path.exists():
+            return None
+        # mtime query busts the browser cache when the picture changes
+        return f"/api/images/{path.name}?v={int(path.stat().st_mtime)}"
 
-    def _trigger_image_download(self, voice_id: str, name: str):
-        if voice_id in self._downloading_images:
+    def _trigger_image_download(self, voice_id: str, name: str, spec: Optional[Dict] = None):
+        """Fetch a character/person picture in the background (never blocks
+        indexing) unless the user has set their own image."""
+        if voice_id in self._downloading_images or self._custom_marker(voice_id).exists():
             return
         self._downloading_images.add(voice_id)
 
         def run():
             try:
-                query = name
-                img_urls = self._get_ddg_image_urls(query)
-                if not img_urls and "_" in query:
-                    img_urls = self._get_ddg_image_urls(query.replace("_", " "))
-                if not img_urls:
-                    img_urls = self._get_ddg_image_urls(f"{query} voice")
-
-                downloaded = False
-                for img_url in img_urls[:5]:
-                    try:
-                        req = urllib.request.Request(img_url, headers={
-                            'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
-                        })
-                        with urllib.request.urlopen(req, timeout=8) as response:
-                            img_data = response.read()
-                            if len(img_data) > 1000:
-                                out_path = self.image_dir / f"{voice_id}.jpg"
-                                out_path.write_bytes(img_data)
-                                logger.info("Successfully downloaded image for %s (%s) from %s", name, voice_id, img_url)
-                                downloaded = True
-                                break
-                    except Exception as download_err:
-                        logger.warning("Failed to download from %s: %s. Trying next...", img_url, download_err)
-
-                if not downloaded:
-                    wiki_url = self._get_wikipedia_image_url(query)
-                    if wiki_url:
-                        try:
-                            req = urllib.request.Request(wiki_url, headers={
-                                'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
-                            })
-                            with urllib.request.urlopen(req, timeout=8) as response:
-                                img_data = response.read()
-                                if len(img_data) > 1000:
-                                    out_path = self.image_dir / f"{voice_id}.jpg"
-                                    out_path.write_bytes(img_data)
-                                    logger.info("Successfully downloaded image for %s (%s) from Wikipedia: %s", name, voice_id, wiki_url)
-                                    downloaded = True
-                        except Exception as wiki_err:
-                            logger.warning("Failed to download Wikipedia image for %s: %s", name, wiki_err)
-            except Exception as e:
-                logger.warning("Failed to download image for %s (%s): %s", name, voice_id, e)
+                data = image_fetcher.find_image(name, spec)
+                if data and not self._custom_marker(voice_id).exists():
+                    self._image_path(voice_id).write_bytes(data)
+                    logger.info("Fetched image for %s", name)
+                    if self.on_change:
+                        self.on_change()
+            except Exception as exc:
+                logger.warning("Image lookup failed for %s: %s", name, exc)
             finally:
                 self._downloading_images.discard(voice_id)
 
-        threading.Thread(target=run, daemon=True).start()
+        threading.Thread(target=run, daemon=True, name=f"image-{voice_id}").start()
+
+    def set_custom_image(self, voice_id: str, data: bytes) -> Optional[str]:
+        if not self.get_voice_by_id(voice_id) or voice_id == "original":
+            raise ValueError("Unknown voice")
+        self._image_path(voice_id).write_bytes(data)
+        self._custom_marker(voice_id).write_text("user image", encoding="utf-8")
+        return self._refresh_image(voice_id)
+
+    def clear_custom_image(self, voice_id: str) -> None:
+        """Remove the user's picture and fetch an automatic one again."""
+        voice = self.get_voice_by_id(voice_id)
+        if not voice:
+            raise ValueError("Unknown voice")
+        self._custom_marker(voice_id).unlink(missing_ok=True)
+        self._image_path(voice_id).unlink(missing_ok=True)
+        voice["image"] = None
+        voice["image_custom"] = False
+        self._trigger_image_download(voice_id, voice["name"], voice.get("_image_spec"))
+
+    def _refresh_image(self, voice_id: str) -> Optional[str]:
+        voice = next((v for v in self._voices if v["id"] == voice_id), None)
+        url = self._image_url(voice_id)
+        if voice is not None:
+            voice["image"] = url
+            voice["image_custom"] = self._custom_marker(voice_id).exists()
+        return url
 
     def _voice_entry(
         self,
@@ -282,14 +246,13 @@ class ModelsManager:
         category: str,
         description: str,
         metadata: Optional[Dict] = None,
+        image_spec: Optional[Dict] = None,
     ) -> Dict:
         meta = metadata or {}
-        img_filename = f"{voice_id}.jpg"
-        img_local_path = self.image_dir / img_filename
-        has_image = img_local_path.exists()
+        has_image = self._image_path(voice_id).exists()
 
         if voice_id != "original" and source in ("custom", "rvc") and not has_image:
-            self._trigger_image_download(voice_id, name)
+            self._trigger_image_download(voice_id, name, image_spec)
 
         return {
             "id": voice_id,
@@ -310,7 +273,9 @@ class ModelsManager:
             # training pitch, assuming a typical male input voice (+12 for female
             # voices).  Stored in APPLIO_META; 0 (no shift) for unknown models.
             "bridge_pitch": meta.get("bridge_pitch", 0),
-            "image": f"/api/images/{img_filename}" if has_image else None,
+            "image": self._image_url(voice_id),
+            "image_custom": self._custom_marker(voice_id).exists(),
+            "_image_spec": image_spec,
         }
 
     def _index_voices(self):
@@ -329,23 +294,36 @@ class ModelsManager:
 
         if self.default_dir.exists():
             for pth_file in sorted(self.default_dir.rglob("*.pth")):
-                meta_hint = APPLIO_META.get(pth_file.parent.name) or APPLIO_META.get(pth_file.stem, {})
+                if any(part.startswith(".") for part in pth_file.relative_to(self.default_dir).parts):
+                    continue  # staging folders of in-progress installs
+                meta_hint = dict(APPLIO_META.get(pth_file.parent.name) or APPLIO_META.get(pth_file.stem, {}))
+                info_file = pth_file.parent / "voice.json"
+                if info_file.is_file():
+                    try:
+                        meta_hint.update(json.loads(info_file.read_text(encoding="utf-8")))
+                    except Exception as exc:
+                        logger.warning("Bad voice.json in %s: %s", pth_file.parent, exc)
                 try:
                     extracted = self._extract_metadata(pth_file)
                 except Exception as exc:
                     logger.warning("Skipping invalid default model %s: %s", pth_file, exc)
                     continue
-                index_path = self._find_index_file(self.default_dir, pth_file.stem)
+                # Look next to the model first: many voices share default/
+                index_path = (self._find_index_file(pth_file.parent, pth_file.stem)
+                              or next((str(p) for p in pth_file.parent.glob("*.index")), None)
+                              or self._find_index_file(self.default_dir, pth_file.stem))
+                name = meta_hint.get("name", extracted["speaker"])
                 self._voices.append(self._voice_entry(
                     voice_id=f"default_{pth_file.parent.name}",
                     source="rvc",
                     path=str(pth_file),
                     index_path=index_path,
-                    name=meta_hint.get("name", extracted["speaker"]),
-                    icon=meta_hint.get("icon", self._generate_logo(extracted["speaker"])),
+                    name=name,
+                    icon=meta_hint.get("icon", self._generate_logo(name)),
                     category=meta_hint.get("category", "RVC"),
                     description=meta_hint.get("description", f"RVC voice model: {pth_file.stem}"),
                     metadata={**extracted, "bridge_pitch": meta_hint.get("bridge_pitch", 0)},
+                    image_spec=meta_hint.get("image"),
                 ))
 
         for pth_file in sorted(self.custom_dir.glob("*.pth")):
@@ -369,20 +347,20 @@ class ModelsManager:
 
         logger.info("Indexed %s voices", len(self._voices))
 
+    @staticmethod
+    def _public(voice: Dict) -> Dict:
+        return {k: v for k, v in voice.items() if not k.startswith("_")}
+
     def get_voice_list(self) -> List[Dict]:
         for voice in self._voices:
-            if not voice.get("image") and voice["id"] != "original":
-                img_filename = f"{voice['id']}.jpg"
-                if (self.image_dir / img_filename).exists():
-                    voice["image"] = f"/api/images/{img_filename}"
-        return list(self._voices)
+            if voice["id"] != "original":
+                self._refresh_image(voice["id"])
+        return [self._public(v) for v in self._voices]
 
     def get_voice_by_id(self, voice_id: str) -> Optional[Dict]:
         voice = next((v for v in self._voices if v["id"] == voice_id), None)
-        if voice and not voice.get("image") and voice["id"] != "original":
-            img_filename = f"{voice['id']}.jpg"
-            if (self.image_dir / img_filename).exists():
-                voice["image"] = f"/api/images/{img_filename}"
+        if voice and voice["id"] != "original":
+            self._refresh_image(voice_id)
         return voice
 
     def validate_model_upload(self, pth_bytes: bytes, pth_name: str, index_name: Optional[str] = None) -> Dict:
@@ -447,7 +425,8 @@ class ModelsManager:
                 Path(voice["path"]).unlink(missing_ok=True)
             if voice.get("index"):
                 Path(voice["index"]).unlink(missing_ok=True)
-            (self.image_dir / f"{voice_id}.jpg").unlink(missing_ok=True)
+            self._image_path(voice_id).unlink(missing_ok=True)
+            self._custom_marker(voice_id).unlink(missing_ok=True)
             self._index_voices()
             return True
         except Exception as exc:

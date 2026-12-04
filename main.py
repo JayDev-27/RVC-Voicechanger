@@ -36,6 +36,7 @@ from app.backend.config_manager import ConfigManager
 from app.backend.engine import AudioEngine
 from app.backend.models_manager import ModelsManager
 from app.backend.rvc_pipeline import RVCPipeline
+from app.backend.voice_library import VoiceLibrary
 
 # Resolve directories relative to THIS FILE, not the process CWD.
 # When Electron spawns Python with cwd=APP_ROOT the paths are the same, but
@@ -65,7 +66,17 @@ args, _ = parser.parse_known_args()
 config = ConfigManager()
 rvc = RVCPipeline()
 engine = AudioEngine(rvc_pipeline=rvc)
-models = ModelsManager(str(MODELS_DIR))
+_loop: Optional[asyncio.AbstractEventLoop] = None
+
+
+def emit(payload: dict):
+    """Broadcast from any thread (downloads, image lookups)."""
+    if _loop is not None and _loop.is_running():
+        asyncio.run_coroutine_threadsafe(broadcast(payload), _loop)
+
+
+models = ModelsManager(str(MODELS_DIR), on_change=lambda: emit({"type": "models_refreshed"}))
+library = VoiceLibrary(MODELS_DIR, on_event=emit)
 
 engine.sample_rate = config.get("sample_rate", 48000)
 engine.buffer_size = config.get("buffer_size", 512)
@@ -151,7 +162,10 @@ async def vu_broadcast_loop():
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    global _loop
+    _loop = asyncio.get_running_loop()
     asyncio.create_task(vu_broadcast_loop())
+    _start_starter_pack()
     yield
     engine.stop()
 
@@ -339,6 +353,93 @@ async def import_model_paths(data: dict):
     except Exception as exc:
         logger.error("Import error: %s", exc, exc_info=True)
         return JSONResponse(content={"ok": False, "error": str(exc)}, status_code=500)
+
+
+# ── Voice library (Hugging Face) ─────────────────────────────────────────────
+def _on_library_install(voice_id: str, ok: bool):
+    if ok:
+        models.refresh()
+        emit({"type": "models_refreshed"})
+    starters = [e for e in library.listing() if e["starter"]]
+    if starters and all(e["installed"] for e in starters):
+        config.set("library_starter_done", True)
+
+
+def _start_starter_pack():
+    """First launch: fetch a few popular voices in the background."""
+    if config.get("library_starter_done", False):
+        return
+    started = library.install_starter(_on_library_install)
+    if started:
+        logger.info("Installing starter voices: %s", ", ".join(started))
+    else:
+        config.set("library_starter_done", True)
+
+
+@app.get("/api/library")
+async def get_library():
+    from app.backend.voice_library import BY_ID
+    entries = library.listing()
+    for entry in entries:
+        # Cover art is fetched once into the same file the installed voice
+        # uses, so it carries over after installing.
+        entry["image"] = models._image_url(entry["voice_id"])
+        if not entry["image"]:
+            spec = BY_ID[entry["id"]].get("image")
+            models._trigger_image_download(entry["voice_id"], entry["name"], spec)
+    return JSONResponse(content=entries)
+
+
+@app.post("/api/library/{voice_id}/install")
+async def install_library_voice(voice_id: str):
+    try:
+        started = library.install_async(voice_id, _on_library_install)
+    except KeyError:
+        return JSONResponse({"ok": False, "error": "Unknown voice"}, status_code=404)
+    return JSONResponse({"ok": True, "started": started})
+
+
+@app.delete("/api/library/{voice_id}")
+async def remove_library_voice(voice_id: str):
+    full_id = f"default_{voice_id}"
+    if engine.selected_voice == full_id:
+        engine.select_voice("original", None)
+        config.set("selected_voice", "original")
+    ok = library.remove(voice_id)
+    if ok:
+        models.refresh()
+        await broadcast({"type": "models_refreshed"})
+    return JSONResponse({"ok": ok})
+
+
+# ── Voice images ────────────────────────────────────────────────────────────
+_IMAGE_MAX_BYTES = 5 * 1024 * 1024
+_IMAGE_MAGIC = (b"\xff\xd8\xff", b"\x89PNG\r\n\x1a\n", b"RIFF", b"GIF8")
+
+
+@app.post("/api/voice/{voice_id}/image")
+async def upload_voice_image(voice_id: str, file: UploadFile = File(...)):
+    data = await _read_limited(file, _IMAGE_MAX_BYTES)
+    if data is None:
+        return JSONResponse({"ok": False, "error": "Image exceeds the 5 MB limit"}, status_code=413)
+    if not data.startswith(_IMAGE_MAGIC) or (data.startswith(b"RIFF") and data[8:12] != b"WEBP"):
+        return JSONResponse({"ok": False, "error": "Use a JPG, PNG, WebP or GIF image"}, status_code=400)
+    try:
+        url = models.set_custom_image(voice_id, data)
+    except ValueError as exc:
+        return JSONResponse({"ok": False, "error": str(exc)}, status_code=404)
+    await broadcast({"type": "models_refreshed"})
+    return JSONResponse({"ok": True, "image": url})
+
+
+@app.delete("/api/voice/{voice_id}/image")
+async def reset_voice_image(voice_id: str):
+    try:
+        models.clear_custom_image(voice_id)
+    except ValueError as exc:
+        return JSONResponse({"ok": False, "error": str(exc)}, status_code=404)
+    await broadcast({"type": "models_refreshed"})
+    return JSONResponse({"ok": True})
 
 
 @app.delete("/api/model/{voice_id}")

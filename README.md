@@ -43,13 +43,13 @@ Free, open source, and private: your voice never leaves your computer.
 
 | Platform | Installer | Requires |
 |:--|:--|:--|
-| **macOS · Apple Silicon** | [`RVC-Voicechanger-1.2.0-mac-arm64.dmg`](https://github.com/JayDev-27/RVC-Voicechanger/releases/download/v1.2.0/RVC-Voicechanger-1.2.0-mac-arm64.dmg) | macOS 14 Sonoma+ |
-| **macOS · Intel** | [`RVC-Voicechanger-1.2.0-mac-x64.dmg`](https://github.com/JayDev-27/RVC-Voicechanger/releases/download/v1.2.0/RVC-Voicechanger-1.2.0-mac-x64.dmg) | macOS 13 Ventura+ |
-| **Windows 10 / 11** | [`RVC-Voicechanger-1.2.0-win-x64.exe`](https://github.com/JayDev-27/RVC-Voicechanger/releases/download/v1.2.0/RVC-Voicechanger-1.2.0-win-x64.exe) | 64-bit |
+| **macOS · Apple Silicon** | [`RVC-Voicechanger-1.3.0-mac-arm64.dmg`](https://github.com/JayDev-27/RVC-Voicechanger/releases/download/v1.3.0/RVC-Voicechanger-1.3.0-mac-arm64.dmg) | macOS 14 Sonoma+ |
+| **macOS · Intel** | [`RVC-Voicechanger-1.3.0-mac-x64.dmg`](https://github.com/JayDev-27/RVC-Voicechanger/releases/download/v1.3.0/RVC-Voicechanger-1.3.0-mac-x64.dmg) | macOS 13 Ventura+ |
+| **Windows 10 / 11** | [`RVC-Voicechanger-1.3.0-win-x64.exe`](https://github.com/JayDev-27/RVC-Voicechanger/releases/download/v1.3.0/RVC-Voicechanger-1.3.0-win-x64.exe) | 64-bit |
 
 </div>
 
-The installer includes everything, Python and PyTorch included. On first launch the app downloads its **380 MB** contentvec speech model; the RMVPE pitch model (360 MB) downloads only if you choose it. Verify your download against [`SHA256SUMS.txt`](https://github.com/JayDev-27/RVC-Voicechanger/releases/latest).
+The installer includes everything, Python and PyTorch included. On first launch the app downloads its **380 MB** contentvec speech model, then fetches a starter pack of voices (Satoru Gojo, Raiden Shogun, Hu Tao, Furina and Donald Trump, about 940 MB) from Hugging Face in the background. Verify your download against [`SHA256SUMS.txt`](https://github.com/JayDev-27/RVC-Voicechanger/releases/latest).
 
 > [!NOTE]
 > Builds aren't notarized or signed with a paid certificate yet.
@@ -63,6 +63,7 @@ The installer includes everything, Python and PyTorch included. On first launch 
 - 🎙️ **Real-time AI voices**: load any RVC v1/v2 `.pth` model with its `.index` and talk through it live, with a default 256 ms chunk.
 - 🔒 **Private by design**: conversion, effects and models all run locally. No account, no subscription, no uploads.
 - 🎛️ **A full effects rack**: noise gate, compressor, pitch shift and reverb from Spotify's Pedalboard, or pick *Original* to pass your clean mic straight through.
+- 📚 **Voice Library**: one-click downloads of anime and Genshin Impact character voices (and more) straight from Hugging Face, each with its character art.
 - 🧩 **Bring any voice**: import models from Hugging Face, Applio or any RVC trainer. Models open in PyTorch's safe mode, so a file can't run hidden code.
 - 🔊 **Routing that works with everything**: separate input, output and monitor devices for Discord, OBS and games.
 - 🌗 **Polished on both platforms**: light and dark themes in English, 日本語 and 简体中文, with a soundboard built in.
@@ -126,18 +127,29 @@ The [download page](https://jaydev-27.github.io/RVC-Voicechanger/) is a single H
 
 ---
 
+## 📚 Voice Library
+
+Open **Voice Library** in the sidebar to download voices with one click. Each one comes straight from its Hugging Face page, and the app fetches the character's picture automatically.
+
+<div align="center"><img src="assets/readme/app-voice-library.jpg" alt="Voice Library: anime and Genshin Impact voices with character art and one-click downloads" width="100%" /></div>
+
+| Category | Voices | Source |
+|:--|:--|:--|
+| **Anime** | Satoru Gojo, Naruto Uzumaki, Itachi Uchiha, Son Goku, Monkey D. Luffy, Levi Ackerman | [juuxn/RVCModels](https://huggingface.co/juuxn/RVCModels) |
+| **Genshin Impact** (Japanese voices) | Raiden Shogun, Hu Tao, Furina, Nahida, Zhongli, Klee, Kamisato Ayaka | [ArkanDash/rvc-genshin-impact](https://huggingface.co/ArkanDash/rvc-genshin-impact) (MIT) |
+| **Public figures** | Donald Trump | [juuxn/RVCModels](https://huggingface.co/juuxn/RVCModels) |
+
+Gojo, Raiden, Hu Tao, Furina and Trump install automatically on first launch. Downloads resume on their own if the connection drops.
+
+### Pictures for every voice
+
+The app looks up a picture for each voice: Fandom wikis for game and anime characters, AniList for anime characters, and Wikipedia for public figures. For a model you import, it searches by the model's name and only uses a confident match.
+
+To use your own picture, select the voice, open **VoiceLab** and click **Change image** (JPG, PNG, WebP or GIF, up to 5 MB). Your picture is never replaced automatically; **Use automatic image** brings the looked-up one back.
+
 ## 🤗 Find more voices on Hugging Face
 
-Bring any RVC voice: thousands of community RVC models live on Hugging Face.
-
-| Resource | What you'll find |
-|:--|:--|
-| [**Models tagged `rvc`**](https://huggingface.co/models?other=rvc) | The full Hugging Face catalogue of RVC voice models |
-| [**Search “rvc”**](https://huggingface.co/models?search=rvc) | Broader search, including repos that aren't tagged |
-| [**QuickWick/Music-AI-Voices**](https://huggingface.co/QuickWick/Music-AI-Voices) | A large community collection of character and artist voices |
-| [**juuxn/RVCModels**](https://huggingface.co/juuxn/RVCModels) | Another community RVC model collection |
-| [**IAHispano/Applio**](https://huggingface.co/IAHispano/Applio) · [Space](https://huggingface.co/spaces/IAHispano/Applio) | Applio resources and a hosted trainer to make your own voice |
-| [**lj1995/VoiceConversionWebUI**](https://huggingface.co/lj1995/VoiceConversionWebUI) | The [RMVPE](https://huggingface.co/lj1995/VoiceConversionWebUI/blob/main/rmvpe.onnx) pitch model the app downloads when you choose it |
+Thousands more community RVC models live on Hugging Face.
 
 **To add a voice:** download the model's `.pth` (and its `.index`, if it has one), then click **Import RVC Model** in the app. Imported voices are stored in `~/.aivoicechanger/models/custom`.
 
@@ -277,7 +289,7 @@ xattr -dr com.apple.quarantine "/Applications/RVC Voicechanger.app"
 - [x] Animated download site with real voice samples
 - [ ] Notarized macOS and signed Windows builds
 - [ ] Optional CUDA build for NVIDIA GPUs on Windows
-- [ ] In-app browser for Hugging Face voice models
+- [x] In-app Voice Library with automatic character art
 - [ ] Auto-update
 
 ---

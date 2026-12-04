@@ -55,8 +55,6 @@ const MODELS_DIR = app.isPackaged
   ? path.join(USER_ROOT, 'models')
   : path.join(APP_ROOT, 'models');
 
-const MODELS_ZIP_URL =
-  'https://github.com/JayDev-27/RVC-Voicechanger/releases/download/v1.0.0/models.zip';
 // contentvec speech encoder (HuBERT in transformers format), from Applio.
 // The optional RMVPE pitch model is fetched by the backend on first use.
 const CONTENTVEC_DIR = path.join(ASSET_CACHE, 'contentvec');
@@ -64,9 +62,7 @@ const CONTENTVEC_FILES = [
   ['config.json', 'https://huggingface.co/IAHispano/Applio/resolve/main/Resources/embedders/contentvec/config.json'],
   ['pytorch_model.bin', 'https://huggingface.co/IAHispano/Applio/resolve/main/Resources/embedders/contentvec/pytorch_model.bin'],
 ];
-// Written when the voice pack is unavailable, so setup doesn't repeat on
-// every launch. The app works without it: Original voice plus imports.
-const VOICES_SKIPPED_MARKER = path.join(USER_ROOT, '.voices-unavailable');
+
 
 // Try to load electron-store for persistent window bounds
 let store = null;
@@ -517,10 +513,10 @@ function hasPth(dir) {
 }
 
 function isSetupNeeded() {
-  const defaultDir = ensureDir(path.join(MODELS_DIR, 'default'));
-  const encoderReady = CONTENTVEC_FILES.every(([name]) => fs.existsSync(path.join(CONTENTVEC_DIR, name)));
-  const voicesReady = hasPth(defaultDir) || fs.existsSync(VOICES_SKIPPED_MARKER);
-  return !encoderReady || !voicesReady;
+  // Voices come from the in-app Voice Library (the backend installs a small
+  // starter pack from Hugging Face on first launch); setup only needs the
+  // speech encoder.
+  return !CONTENTVEC_FILES.every(([name]) => fs.existsSync(path.join(CONTENTVEC_DIR, name)));
 }
 
 function sendToDownloader(channel, payload) {
@@ -638,35 +634,6 @@ function downloadFileWithProgress(url, dest, { redirectsLeft = 10 } = {}) {
   });
 }
 
-/** Cross-platform zip extraction without shell interpolation. */
-function extractZip(zipPath, destDir) {
-  ensureDir(destDir);
-  const attempts = IS_WIN
-    ? [
-        // bsdtar ships with Windows 10 1803+ and handles .zip
-        ['tar', ['-xf', zipPath, '-C', destDir]],
-        ['powershell.exe', ['-NoProfile', '-NonInteractive', '-Command',
-          'Expand-Archive -LiteralPath $env:RVC_ZIP -DestinationPath $env:RVC_DEST -Force']],
-      ]
-    : [
-        ['/usr/bin/unzip', ['-o', '-q', zipPath, '-d', destDir]],
-        ['/usr/bin/ditto', ['-x', '-k', zipPath, destDir]],
-      ];
-
-  return attempts.reduce((chain, [cmd, args]) => chain.catch(() => new Promise((resolve, reject) => {
-    execFile(cmd, args, {
-      windowsHide: true,
-      maxBuffer: 16 * 1024 * 1024,
-      env: { ...process.env, RVC_ZIP: zipPath, RVC_DEST: destDir },
-    }, (err, _stdout, stderr) => {
-      if (err) {
-        console.error(`[electron] ${cmd} failed:`, stderr || err.message);
-        reject(new Error(`Extraction failed: ${(stderr || err.message).toString().slice(0, 300)}`));
-      } else resolve();
-    });
-  })), Promise.reject(new Error('start')));
-}
-
 async function runSetupDownloads() {
   ensureDir(ASSET_CACHE);
   ensureDir(CONTENTVEC_DIR);
@@ -678,57 +645,6 @@ async function runSetupDownloads() {
       sendToDownloader('download:status', `Downloading speech model (${i + 1}/${CONTENTVEC_FILES.length})...`);
       await downloadFileWithProgress(url, dest);
     }
-  }
-
-  const defaultDir = path.join(MODELS_DIR, 'default');
-  if (hasPth(defaultDir) || fs.existsSync(VOICES_SKIPPED_MARKER)) return;
-
-  const zipDest = path.join(USER_ROOT, 'models.zip');
-  sendToDownloader('download:status', 'Downloading voice pack...');
-  try {
-    await downloadFileWithProgress(MODELS_ZIP_URL, zipDest);
-  } catch (err) {
-    if (/status code 404/.test(err.message)) {
-      // No voice pack published yet: continue with Original + imported voices.
-      console.warn('[electron] Voice pack not available; skipping');
-      fs.writeFileSync(VOICES_SKIPPED_MARKER, new Date().toISOString());
-      sendToDownloader('download:status', 'Voice pack unavailable, import your own models');
-      return;
-    }
-    throw err;
-  }
-
-  sendToDownloader('download:status', 'Extracting voice models...');
-  const staging = path.join(USER_ROOT, 'models-staging');
-  fs.rmSync(staging, { recursive: true, force: true });
-  try {
-    await extractZip(zipDest, staging);
-
-    // The archive contains models/applio/… — install it as models/default.
-    const candidates = [
-      path.join(staging, 'models', 'applio'),
-      path.join(staging, 'applio'),
-      path.join(staging, 'models', 'default'),
-    ];
-    const extracted = candidates.find((p) => fs.existsSync(p) && hasPth(p));
-    if (!extracted) throw new Error('Voice model archive did not contain any .pth files');
-
-    fs.rmSync(defaultDir, { recursive: true, force: true });
-    try {
-      fs.renameSync(extracted, defaultDir);
-    } catch (_) {
-      // rename across volumes is not possible; fall back to copy
-      fs.cpSync(extracted, defaultDir, { recursive: true });
-    }
-
-    // Bring along any images shipped inside the archive
-    const zipImages = path.join(staging, 'models', 'images');
-    if (fs.existsSync(zipImages)) {
-      fs.cpSync(zipImages, ensureDir(path.join(MODELS_DIR, 'images')), { recursive: true, force: false });
-    }
-  } finally {
-    fs.rmSync(staging, { recursive: true, force: true });
-    try { fs.unlinkSync(zipDest); } catch (_) {}
   }
 }
 

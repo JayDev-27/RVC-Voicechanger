@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { api, connectBackend, type WsMessage } from "@/lib/voice-changer/backend-api"
 import { TRANSLATIONS, type TKey } from "@/lib/voice-changer/translations"
-import type { Collection, Config, Devices, EngineStatus, Lang, SoundboardSound, View, Voice } from "@/lib/voice-changer/types"
+import type { Collection, Config, Devices, EngineStatus, Lang, LibraryEntry, LibraryJob, SoundboardSound, View, Voice } from "@/lib/voice-changer/types"
 import { TitleBar } from "@/components/voice-changer/title-bar"
 import { Sidebar } from "@/components/voice-changer/sidebar"
 import { VoiceGrid } from "@/components/voice-changer/voice-grid"
@@ -13,6 +13,7 @@ import { VoiceLabView } from "@/components/voice-changer/voicelab-view"
 import { SettingsView } from "@/components/voice-changer/settings-view"
 import { SoundboardView } from "@/components/voice-changer/soundboard-view"
 import { UploadDialog } from "@/components/voice-changer/upload-dialog"
+import { LibraryView } from "@/components/voice-changer/library-view"
 
 type Toast = { id: number; text: string; tone: "info" | "error" }
 
@@ -42,6 +43,7 @@ export default function Home() {
   const [status, setStatus] = useState<EngineStatus | null>(null)
   const [devices, setDevices] = useState<Devices | null>(null)
   const [sounds, setSounds] = useState<SoundboardSound[]>([])
+  const [library, setLibrary] = useState<LibraryEntry[]>([])
   const [connected, setConnected] = useState(false)
   const [view, setView] = useState<View>("voicebox")
   const [collection, setCollection] = useState<Collection>({ kind: "all" })
@@ -65,11 +67,13 @@ export default function Home() {
 
   const refreshVoices = useCallback(() => api.voices().then(setVoices).catch(() => {}), [])
   const refreshDevices = useCallback(() => api.devices().then(setDevices).catch(() => {}), [])
+  const refreshLibrary = useCallback(() => api.library().then(setLibrary).catch(() => {}), [])
 
   // ── boot ──────────────────────────────────────────────────────────────────
   useEffect(() => {
     refreshVoices()
     refreshDevices()
+    refreshLibrary()
     api.config().then(setConfigState).catch(() => {})
     api.soundboard().then(setSounds).catch(() => {})
 
@@ -90,7 +94,15 @@ export default function Home() {
           break
         case "models_refreshed":
           refreshVoices()
+          refreshLibrary()
           break
+        case "library_progress": {
+          const { id, type: _t, ...job } = msg as unknown as { id: string; type: string } & LibraryJob
+          setLibrary((list) => list.map((e) => (e.id === id ? { ...e, job: job as LibraryJob, installed: job.state === "installed" || e.installed } : e)))
+          if (job.state === "installed") refreshLibrary()
+          if (job.state === "error") toast(`Download failed: ${job.error ?? ""}`, "error")
+          break
+        }
         case "error":
           toast(String(msg.message ?? "Something went wrong"), "error")
           break
@@ -101,7 +113,7 @@ export default function Home() {
     }, setConnected)
     ws.current = conn
     return () => conn.close()
-  }, [refreshVoices, refreshDevices, toast])
+  }, [refreshVoices, refreshDevices, refreshLibrary, toast])
 
   useEffect(() => {
     document.documentElement.dataset.theme = config?.theme === "light" ? "light" : "dark"
@@ -267,6 +279,29 @@ export default function Home() {
               onDelete={deleteVoice}
               onImport={() => setUploadOpen(true)}
             />
+          ) : view === "library" ? (
+            <LibraryView
+              entries={library}
+              selectedVoice={status?.selected_voice}
+              t={t}
+              onInstall={(e) => {
+                api.installVoice(e.id).catch((err) => toast(String(err.message), "error"))
+                setLibrary((list) => list.map((x) => (x.id === e.id ? { ...x, job: { state: "queued", progress: 0 } } : x)))
+              }}
+              onRemove={async (e) => {
+                if (!window.confirm(`${t("remove")}: ${e.name}?`)) return
+                await api.removeVoice(e.id).catch((err) => toast(String(err.message), "error"))
+                refreshLibrary()
+                refreshVoices()
+              }}
+              onUse={(e) => {
+                const v = voices.find((x) => x.id === e.voice_id)
+                if (v) {
+                  selectVoice(v)
+                  setView("voicebox")
+                }
+              }}
+            />
           ) : view === "voicelab" ? (
             <VoiceLabView
               voice={activeVoice}
@@ -274,6 +309,21 @@ export default function Home() {
               t={t}
               setMode={(m) => send("set_rvc_mode", m)}
               autoTune={() => activeVoice && setPitch(activeVoice.bridge_pitch ?? 0)}
+              onImage={async (file) => {
+                if (!activeVoice) return
+                try {
+                  const res = await api.uploadVoiceImage(activeVoice.id, file)
+                  if (res.ok) toast(t("imageUpdated"))
+                  refreshVoices()
+                } catch (e) {
+                  toast(String((e as Error).message), "error")
+                }
+              }}
+              onResetImage={async () => {
+                if (!activeVoice) return
+                await api.resetVoiceImage(activeVoice.id).catch(() => {})
+                refreshVoices()
+              }}
             />
           ) : view === "settings" && config ? (
             <SettingsView config={config} status={status} devices={devices} lang={lang} t={t} set={setConfig} setPitch={setPitch} rescan={refreshDevices} />

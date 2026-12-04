@@ -18,5 +18,5 @@ These were never printed in full, so they were rewritten against the restored co
 - `ui/`: the Next.js interface, matched to the original screenshots
 - `electron/downloader.html`: the first-run setup window
 
-## Still missing
-- `models.zip`, the five bundled voices. The app works without it. To restore it, upload a zip containing `models/applio/<voice>/<voice>.pth` (+ `.index`) as `models.zip` to a release tagged `v1.0.0` on this repository, and delete `~/.aivoicechanger/.voices-unavailable` on machines that already ran setup.
+## Voices
+The original bundled `models.zip` was not recovered. Since 1.3.0, voices come from the in-app Voice Library (`app/backend/voice_library.py`), which downloads models from Hugging Face; a starter pack installs on first launch.

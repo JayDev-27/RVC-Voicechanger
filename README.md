@@ -35,9 +35,6 @@ Free, open source, and private: your voice never leaves your computer.
 
 </div>
 
-> [!WARNING]
-> **Source restoration in progress.** The original repository was lost when its GitHub account was suspended. The website, docs, packaging and part of the backend are restored; the audio engine, RVC pipeline and UI source are being rebuilt. See [RESTORATION.md](RESTORATION.md).
-
 ---
 
 ## ⬇️ Download
@@ -46,13 +43,13 @@ Free, open source, and private: your voice never leaves your computer.
 
 | Platform | Installer | Requires |
 |:--|:--|:--|
-| **macOS · Apple Silicon** | [`RVC-Voicechanger-1.1.1-mac-arm64.dmg`](https://github.com/JayDev-27/RVC-Voicechanger/releases/download/v1.1.1/RVC-Voicechanger-1.1.1-mac-arm64.dmg) | macOS 14 Sonoma+ |
-| **macOS · Intel** | [`RVC-Voicechanger-1.1.1-mac-x64.dmg`](https://github.com/JayDev-27/RVC-Voicechanger/releases/download/v1.1.1/RVC-Voicechanger-1.1.1-mac-x64.dmg) | macOS 13 Ventura+ |
-| **Windows 10 / 11** | [`RVC-Voicechanger-1.1.1-win-x64.exe`](https://github.com/JayDev-27/RVC-Voicechanger/releases/download/v1.1.1/RVC-Voicechanger-1.1.1-win-x64.exe) | 64-bit |
+| **macOS · Apple Silicon** | [`RVC-Voicechanger-1.2.0-mac-arm64.dmg`](https://github.com/JayDev-27/RVC-Voicechanger/releases/download/v1.2.0/RVC-Voicechanger-1.2.0-mac-arm64.dmg) | macOS 14 Sonoma+ |
+| **macOS · Intel** | [`RVC-Voicechanger-1.2.0-mac-x64.dmg`](https://github.com/JayDev-27/RVC-Voicechanger/releases/download/v1.2.0/RVC-Voicechanger-1.2.0-mac-x64.dmg) | macOS 13 Ventura+ |
+| **Windows 10 / 11** | [`RVC-Voicechanger-1.2.0-win-x64.exe`](https://github.com/JayDev-27/RVC-Voicechanger/releases/download/v1.2.0/RVC-Voicechanger-1.2.0-win-x64.exe) | 64-bit |
 
 </div>
 
-The installer includes everything, Python and PyTorch included. On first launch the app downloads about **1.3 GB** of voice and pitch models. Verify your download against [`SHA256SUMS.txt`](https://github.com/JayDev-27/RVC-Voicechanger/releases/latest).
+The installer includes everything, Python and PyTorch included. On first launch the app downloads its **380 MB** contentvec speech model; the RMVPE pitch model (360 MB) downloads only if you choose it. Verify your download against [`SHA256SUMS.txt`](https://github.com/JayDev-27/RVC-Voicechanger/releases/latest).
 
 > [!NOTE]
 > Builds aren't notarized or signed with a paid certificate yet.
@@ -131,7 +128,7 @@ The [download page](https://jaydev-27.github.io/RVC-Voicechanger/) is a single H
 
 ## 🤗 Find more voices on Hugging Face
 
-The app ships with five voices (Jett, Satoru Gojo, Haruka, Hikari and Donald Trump). Thousands more community RVC models live on Hugging Face.
+Bring any RVC voice: thousands of community RVC models live on Hugging Face.
 
 | Resource | What you'll find |
 |:--|:--|
@@ -140,7 +137,7 @@ The app ships with five voices (Jett, Satoru Gojo, Haruka, Hikari and Donald Tru
 | [**QuickWick/Music-AI-Voices**](https://huggingface.co/QuickWick/Music-AI-Voices) | A large community collection of character and artist voices |
 | [**juuxn/RVCModels**](https://huggingface.co/juuxn/RVCModels) | Another community RVC model collection |
 | [**IAHispano/Applio**](https://huggingface.co/IAHispano/Applio) · [Space](https://huggingface.co/spaces/IAHispano/Applio) | Applio resources and a hosted trainer to make your own voice |
-| [**lj1995/VoiceConversionWebUI**](https://huggingface.co/lj1995/VoiceConversionWebUI) | The [HuBERT](https://huggingface.co/lj1995/VoiceConversionWebUI/blob/main/hubert_base.pt) and [RMVPE](https://huggingface.co/lj1995/VoiceConversionWebUI/blob/main/rmvpe.onnx) base models the app downloads on first launch |
+| [**lj1995/VoiceConversionWebUI**](https://huggingface.co/lj1995/VoiceConversionWebUI) | The [RMVPE](https://huggingface.co/lj1995/VoiceConversionWebUI/blob/main/rmvpe.onnx) pitch model the app downloads when you choose it |
 
 **To add a voice:** download the model's `.pth` (and its `.index`, if it has one), then click **Import RVC Model** in the app. Imported voices are stored in `~/.aivoicechanger/models/custom`.
 
@@ -178,7 +175,7 @@ flowchart LR
 | Interface | Next.js 16, React, Tailwind CSS, shadcn/ui |
 | Backend | FastAPI and WebSockets on `127.0.0.1`, reachable only from the app itself |
 | Audio | sounddevice (PortAudio), Spotify Pedalboard, NumPy |
-| AI | PyTorch, HuBERT (transformers), torchfcpe / RMVPE (ONNX Runtime), FAISS |
+| AI | PyTorch, contentvec (transformers), torchfcpe / RMVPE (ONNX Runtime), FAISS |
 | Packaging | electron-builder plus a bundled, relocatable CPython built with `uv` |
 
 ---

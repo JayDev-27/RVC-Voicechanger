@@ -2,11 +2,20 @@
 AiVoiceChanger backend server for Electron and browser-based development.
 """
 
+import os
+
+# faiss-cpu and PyTorch each ship an OpenMP runtime; loading both in one
+# process crashes inside FAISS/threaded inference unless duplicates are
+# tolerated and OpenMP stays single-threaded. Electron sets these too; set
+# them here so the backend is safe when launched directly.
+os.environ.setdefault("KMP_DUPLICATE_LIB_OK", "TRUE")
+os.environ.setdefault("OMP_NUM_THREADS", "1")
+os.environ.setdefault("MKL_NUM_THREADS", "1")
+
 import argparse
 import asyncio
 import json
 import logging
-import os
 import re
 import signal
 import socket

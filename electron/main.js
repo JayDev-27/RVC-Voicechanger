@@ -57,10 +57,16 @@ const MODELS_DIR = app.isPackaged
 
 const MODELS_ZIP_URL =
   'https://github.com/JayDev-27/RVC-Voicechanger/releases/download/v1.0.0/models.zip';
-const HUBERT_URL =
-  'https://huggingface.co/lj1995/VoiceConversionWebUI/resolve/main/hubert_base.pt';
-const RMVPE_URL =
-  'https://huggingface.co/lj1995/VoiceConversionWebUI/resolve/main/rmvpe.onnx';
+// contentvec speech encoder (HuBERT in transformers format), from Applio.
+// The optional RMVPE pitch model is fetched by the backend on first use.
+const CONTENTVEC_DIR = path.join(ASSET_CACHE, 'contentvec');
+const CONTENTVEC_FILES = [
+  ['config.json', 'https://huggingface.co/IAHispano/Applio/resolve/main/Resources/embedders/contentvec/config.json'],
+  ['pytorch_model.bin', 'https://huggingface.co/IAHispano/Applio/resolve/main/Resources/embedders/contentvec/pytorch_model.bin'],
+];
+// Written when the voice pack is unavailable, so setup doesn't repeat on
+// every launch. The app works without it: Original voice plus imports.
+const VOICES_SKIPPED_MARKER = path.join(USER_ROOT, '.voices-unavailable');
 
 // Try to load electron-store for persistent window bounds
 let store = null;
@@ -165,6 +171,7 @@ async function startPythonBackend() {
       PYTHONUTF8:       '1',
       PYTHONNOUSERSITE: '1',          // ignore ~/.local site-packages
       RVC_MODELS_DIR:   MODELS_DIR,
+      RVC_ASSETS_DIR:   ASSET_CACHE,
       // ── OpenMP conflict fix ──────────────────────────────────────────────
       // faiss-cpu, PyTorch, and scikit-learn each bundle their own OpenMP
       // runtime.  Loading several at once crashes inside FAISS parallel
@@ -509,9 +516,11 @@ function hasPth(dir) {
   return false;
 }
 
-function areModelsMissing() {
+function isSetupNeeded() {
   const defaultDir = ensureDir(path.join(MODELS_DIR, 'default'));
-  return !hasPth(defaultDir);
+  const encoderReady = CONTENTVEC_FILES.every(([name]) => fs.existsSync(path.join(CONTENTVEC_DIR, name)));
+  const voicesReady = hasPth(defaultDir) || fs.existsSync(VOICES_SKIPPED_MARKER);
+  return !encoderReady || !voicesReady;
 }
 
 function sendToDownloader(channel, payload) {
@@ -660,23 +669,34 @@ function extractZip(zipPath, destDir) {
 
 async function runSetupDownloads() {
   ensureDir(ASSET_CACHE);
+  ensureDir(CONTENTVEC_DIR);
   ensureDir(MODELS_DIR);
 
-  const hubertPath = path.join(ASSET_CACHE, 'hubert_base.pt');
-  if (!fs.existsSync(hubertPath)) {
-    sendToDownloader('download:status', 'Downloading base models (1/3)...');
-    await downloadFileWithProgress(HUBERT_URL, hubertPath);
+  for (const [i, [name, url]] of CONTENTVEC_FILES.entries()) {
+    const dest = path.join(CONTENTVEC_DIR, name);
+    if (!fs.existsSync(dest)) {
+      sendToDownloader('download:status', `Downloading speech model (${i + 1}/${CONTENTVEC_FILES.length})...`);
+      await downloadFileWithProgress(url, dest);
+    }
   }
 
-  const rmvpePath = path.join(ASSET_CACHE, 'rmvpe.onnx');
-  if (!fs.existsSync(rmvpePath)) {
-    sendToDownloader('download:status', 'Downloading pitch models (2/3)...');
-    await downloadFileWithProgress(RMVPE_URL, rmvpePath);
-  }
+  const defaultDir = path.join(MODELS_DIR, 'default');
+  if (hasPth(defaultDir) || fs.existsSync(VOICES_SKIPPED_MARKER)) return;
 
   const zipDest = path.join(USER_ROOT, 'models.zip');
-  sendToDownloader('download:status', 'Downloading voice models (3/3)...');
-  await downloadFileWithProgress(MODELS_ZIP_URL, zipDest);
+  sendToDownloader('download:status', 'Downloading voice pack...');
+  try {
+    await downloadFileWithProgress(MODELS_ZIP_URL, zipDest);
+  } catch (err) {
+    if (/status code 404/.test(err.message)) {
+      // No voice pack published yet: continue with Original + imported voices.
+      console.warn('[electron] Voice pack not available; skipping');
+      fs.writeFileSync(VOICES_SKIPPED_MARKER, new Date().toISOString());
+      sendToDownloader('download:status', 'Voice pack unavailable, import your own models');
+      return;
+    }
+    throw err;
+  }
 
   sendToDownloader('download:status', 'Extracting voice models...');
   const staging = path.join(USER_ROOT, 'models-staging');
@@ -693,7 +713,6 @@ async function runSetupDownloads() {
     const extracted = candidates.find((p) => fs.existsSync(p) && hasPth(p));
     if (!extracted) throw new Error('Voice model archive did not contain any .pth files');
 
-    const defaultDir = path.join(MODELS_DIR, 'default');
     fs.rmSync(defaultDir, { recursive: true, force: true });
     try {
       fs.renameSync(extracted, defaultDir);
@@ -748,7 +767,7 @@ app.whenReady().then(async () => {
     catch (err) { console.error('Failed to set dock icon:', err); }
   }
 
-  if (areModelsMissing()) {
+  if (isSetupNeeded()) {
     showDownloaderWindow();
   } else {
     launchAppFlow().catch(handleStartupError);

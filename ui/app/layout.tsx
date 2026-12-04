@@ -1,36 +1,19 @@
 import type { Metadata } from "next"
-
-
+import { GeistSans } from "geist/font/sans"
+import { GeistMono } from "geist/font/mono"
 import "./globals.css"
-import { Geist, Geist_Mono } from "next/font/google"
 
-const geistSans = Geist({
-  subsets: ["latin"],
-  weight: ["300", "400", "500", "600", "700", "800"],
-  variable: "--font-geist-sans",
-})
-const geistMono = Geist_Mono({
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
-  variable: "--font-geist-mono",
-})
-
+// Fonts are bundled locally (no network needed at build or run time).
 export const metadata: Metadata = {
-  title: "RVC Voicechanger — Real-time RVC Voice Conversion",
-  description:
-    "A modern, monochrome real-time voice changer. Drop in a .pth + .index and go live with AI voice conversion.",
-  generator: "v0.app",
+  title: "RVC Voicechanger",
+  description: "Real-time AI voice conversion. Drop in a .pth + .index and go live.",
+  icons: { icon: "/icon.svg", apple: "/apple-icon.png" },
 }
-export default function RootLayout({
-  children,
-}: Readonly<{
-  children: React.ReactNode
-}>) {
+
+export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en" className={`${geistSans.variable} ${geistMono.variable}`}>
-      <body className="font-sans antialiased bg-background text-foreground">
-        {children}
-      </body>
+    <html lang="en" data-theme="dark" className={`${GeistSans.variable} ${GeistMono.variable}`} suppressHydrationWarning>
+      <body className="font-sans antialiased">{children}</body>
     </html>
   )
 }

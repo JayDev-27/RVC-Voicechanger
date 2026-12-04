@@ -36,7 +36,7 @@ DEFAULT_CONFIG = {
     "rvc_mode": "dsp",
     "rvc_chunk_ms": 256,
     "onboarding_completed": False,
-    "version": "1.1.1"
+    "version": "1.2.0"
 }
 
 

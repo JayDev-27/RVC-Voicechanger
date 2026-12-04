@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+  <title>Setting up RVC Voicechanger</title>
+  <style>
+    :root {
+      --void: #07070b; --carbon: #0d0d13; --line: #24242c; --line-2: #363640;
+      --cream: #fffaea; --bone: #d9d7cf; --mute: #8d8b94; --dim: #6c6a75; --mint: #62f6b5;
+      --danger: #f2777a;
+      --mono: "SF Mono", ui-monospace, Menlo, Consolas, monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    html, body { height: 100%; margin: 0; }
+    body {
+      background:
+        radial-gradient(70% 60% at 80% 0%, rgba(75, 43, 191, 0.32), transparent 70%),
+        radial-gradient(50% 50% at 0% 100%, rgba(196, 122, 217, 0.14), transparent 70%),
+        var(--void);
+      color: var(--cream); font-family: var(--sans); -webkit-font-smoothing: antialiased;
+      overflow: hidden; user-select: none;
+    }
+    .drag-region { position: fixed; top: 0; left: 0; right: 0; height: 40px; -webkit-app-region: drag; }
+    .close-btn {
+      position: fixed; top: 12px; right: 12px; width: 26px; height: 26px; border-radius: 50%;
+      border: 1px solid var(--line-2); background: transparent; color: var(--mute);
+      font-size: 13px; line-height: 1; cursor: pointer; -webkit-app-region: no-drag;
+    }
+    .close-btn:hover { color: var(--cream); border-color: var(--bone); }
+    .wrap { height: 100%; display: flex; flex-direction: column; justify-content: center; gap: 22px; padding: 36px 40px; }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .brand svg { width: 34px; height: 34px; color: var(--cream); flex: none; }
+    .label { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--mute); }
+    h1 { margin: 0; font-size: 26px; font-weight: 300; letter-spacing: -0.03em; }
+    h1 em { font-family: "Iowan Old Style", Georgia, serif; font-style: italic; font-weight: 400; }
+    .subtitle { margin: 6px 0 0; color: var(--mute); font-size: 13px; line-height: 1.5; }
+    .track { height: 4px; border-radius: 4px; background: var(--line); overflow: hidden; }
+    .fill { height: 100%; width: 0%; background: var(--cream); border-radius: 4px; transition: width 0.25s ease; }
+    .fill.indeterminate { width: 30%; animation: slide 1.2s ease-in-out infinite; }
+    @keyframes slide { 0% { transform: translateX(-100%); } 100% { transform: translateX(340%); } }
+    .row { display: flex; justify-content: space-between; gap: 12px; font-family: var(--mono); font-size: 11px; color: var(--dim); letter-spacing: 0.04em; }
+    .row .status { color: var(--bone); }
+    .error {
+      display: none; border: 1px solid rgba(242, 119, 122, 0.35); background: rgba(242, 119, 122, 0.08);
+      color: #f8b4b6; padding: 10px 12px; border-radius: 6px; font-size: 12px; line-height: 1.5;
+    }
+    .actions { display: none; gap: 8px; }
+    .btn {
+      height: 34px; padding: 0 16px; border-radius: 999px; border: 1px solid var(--cream);
+      background: var(--cream); color: var(--void); font: 500 13px var(--sans); cursor: pointer;
+    }
+    .btn.ghost { background: transparent; color: var(--cream); border-color: var(--line-2); }
+    .btn:focus-visible, .close-btn:focus-visible { outline: 2px solid #4dcafa; outline-offset: 2px; }
+    .done .fill { background: var(--mint); }
+  </style>
+</head>
+<body>
+  <div class="drag-region"></div>
+  <button class="close-btn" id="close-btn" title="Cancel setup and quit" aria-label="Cancel setup and quit">&#x2715;</button>
+
+  <main class="wrap" id="wrap">
+    <div class="brand">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <circle cx="12" cy="12" r="8" stroke-width="1.5" opacity=".55"/>
+        <path d="M1.5 12 H6 L7.2 9.6 L8.6 14.6 L10.2 6.2 L11.8 17.4 L13.4 7.8 L15 15 L16.4 10.4 L17.6 12 H22.5" stroke-width="1.7"/>
+      </svg>
+      <span class="label">RVC Voicechanger · first launch</span>
+    </div>
+
+    <div>
+      <h1>Getting your <em>voices</em> ready</h1>
+      <p class="subtitle" id="subtitle">Downloading the speech model. This only happens once.</p>
+    </div>
+
+    <div>
+      <div class="track"><div class="fill indeterminate" id="fill"></div></div>
+      <div class="row" style="margin-top:10px">
+        <span class="status" id="status">Preparing…</span>
+        <span id="percent">0%</span>
+      </div>
+      <div class="row" style="margin-top:6px">
+        <span id="size">— / —</span>
+        <span id="speed"></span>
+      </div>
+    </div>
+
+    <div class="error" id="error" role="alert"></div>
+    <div class="actions" id="actions">
+      <button class="btn" id="retry-btn" type="button">Try again</button>
+      <button class="btn ghost" id="quit-btn" type="button">Quit</button>
+    </div>
+  </main>
+
+  <script>
+    const $ = (id) => document.getElementById(id);
+    const api = window.electronAPI;
+    const mb = (b) => (b / 1024 / 1024).toFixed(1);
+
+    function reset() {
+      $('error').style.display = 'none';
+      $('actions').style.display = 'none';
+      $('fill').classList.add('indeterminate');
+      $('fill').style.width = '';
+      $('percent').textContent = '0%';
+      $('status').textContent = 'Preparing…';
+    }
+
+    $('close-btn').onclick = () => api.close();
+    $('quit-btn').onclick = () => api.close();
+    $('retry-btn').onclick = () => { reset(); api.startDownload(); };
+
+    api.onDownloadProgress((d) => {
+      const pct = Math.round((d.percent || 0) * 100);
+      const fill = $('fill');
+      fill.classList.remove('indeterminate');
+      fill.style.width = `${pct}%`;
+      $('percent').textContent = `${pct}%`;
+      if (d.total) $('size').textContent = `${mb(d.downloaded)} MB / ${mb(d.total)} MB`;
+      if (d.speed) $('speed').textContent = `${mb(d.speed)} MB/s`;
+    });
+
+    api.onDownloadStatus((status) => {
+      $('status').textContent = status;
+      if (/Extracting/i.test(status)) {
+        $('subtitle').textContent = 'Unpacking voice models. Please keep the app open.';
+        $('fill').classList.add('indeterminate');
+        $('size').textContent = 'Unpacking…';
+        $('speed').textContent = '';
+      } else if (/voice pack/i.test(status)) {
+        $('subtitle').textContent = 'Fetching the bundled voices.';
+      }
+    });
+
+    api.onDownloadError((err) => {
+      $('fill').classList.remove('indeterminate');
+      $('status').textContent = 'Setup paused';
+      $('percent').textContent = '—';
+      const box = $('error');
+      box.textContent = `${err}. Check your internet connection, then try again.`;
+      box.style.display = 'block';
+      $('actions').style.display = 'flex';
+    });
+
+    api.onDownloadSuccess(() => {
+      $('wrap').classList.add('done');
+      $('fill').classList.remove('indeterminate');
+      $('fill').style.width = '100%';
+      $('percent').textContent = '100%';
+      $('status').textContent = 'Ready. Opening the app…';
+    });
+
+    window.addEventListener('DOMContentLoaded', () => api.startDownload());
+  </script>
+</body>
+</html>
